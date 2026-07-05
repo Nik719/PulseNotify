@@ -1,0 +1,7 @@
+# Local override: host port 5432 is already in use on this machine,
+# so expose Postgres on 5433 instead. DB_PORT in .env matches this.
+# !override replaces the base `ports` list rather than appending to it.
+services:
+  db:
+    ports: !override
+      - "5433:5432"

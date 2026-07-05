@@ -1,6 +1,6 @@
 from .alerts import AlertDeactivateView, AlertListCreateView, MyNotificationsView
 from .auth import LoginView, RegisterView
-from .flights import FlightPriceView
+from .flights import FlightPriceCalendarView, FlightPriceView
 from .reports import AdminSummaryView
 
 __all__ = [
@@ -10,5 +10,6 @@ __all__ = [
     "AlertDeactivateView",
     "MyNotificationsView",
     "FlightPriceView",
+    "FlightPriceCalendarView",
     "AdminSummaryView",
 ]

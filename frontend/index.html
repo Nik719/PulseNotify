@@ -223,6 +223,47 @@ tr:last-child td { border-bottom:none; }
 .coupon.revealing { animation:pop .3s ease-out; }
 @keyframes pop { 0%{transform:scale(.97)} 60%{transform:scale(1.02)} 100%{transform:scale(1)} }
 
+/* ---------- Price Calendar ---------- */
+.cal-wrap { margin-top:var(--sp-5); }
+.cal-header { display:flex; align-items:center; justify-content:space-between; margin-bottom:var(--sp-4); flex-wrap:wrap; gap:var(--sp-3); }
+.cal-route-label { font-weight:700; font-size:var(--fs-16); color:var(--grey-10); }
+.cal-legend { display:flex; gap:var(--sp-3); font-size:var(--fs-12); color:var(--grey-6); align-items:center; }
+.cal-legend-dot { width:10px; height:10px; border-radius:50%; display:inline-block; }
+.cal-grid {
+  display:grid;
+  grid-template-columns:repeat(7, 1fr);
+  gap:6px;
+}
+.cal-day-header {
+  text-align:center; font-size:var(--fs-12); font-weight:600;
+  color:var(--grey-5); padding:var(--sp-1) 0;
+  text-transform:uppercase; letter-spacing:.04em;
+}
+.cal-cell {
+  background:#fff; border:1.5px solid var(--grey-3); border-radius:var(--r-8);
+  padding:var(--sp-2) var(--sp-1); text-align:center; cursor:default;
+  transition:box-shadow .15s, transform .15s;
+  position:relative; min-width:0;
+}
+.cal-cell:hover { box-shadow:var(--shadow-2); transform:translateY(-1px); }
+.cal-cell.cheap  { background:#ecfdf5; border-color:#6ee7b7; }
+.cal-cell.medium { background:#fffbeb; border-color:#fcd34d; }
+.cal-cell.pricey { background:#fef2f2; border-color:#fca5a5; }
+.cal-cell.cheapest { background:#d1fae5; border-color:#10b981; box-shadow:0 0 0 2px #10b981; }
+.cal-cell.priciest { background:#fee2e2; border-color:#ef4444; }
+.cal-cell .cal-date { font-size:var(--fs-12); color:var(--grey-6); font-weight:500; }
+.cal-cell .cal-month { font-size:10px; color:var(--grey-5); }
+.cal-cell .cal-price { font-size:var(--fs-12); font-weight:700; color:var(--grey-9); font-variant-numeric:tabular-nums; margin-top:2px; }
+.cal-cell .cal-badge {
+  position:absolute; top:-6px; left:50%; transform:translateX(-50%);
+  background:var(--success-6); color:#fff; font-size:10px; font-weight:700;
+  padding:1px 6px; border-radius:var(--r-full); white-space:nowrap;
+}
+.cal-cell.cheapest .cal-price { color:var(--success-9); }
+.cal-cell.priciest .cal-price { color:var(--error-9); }
+.cal-empty-offset { /* placeholder cells to align first day of data */ }
+.cal-loading { text-align:center; padding:var(--sp-6); color:var(--grey-5); font-size:var(--fs-14); }
+
 /* ---------- Misc ---------- */
 .row { display:flex; gap:var(--sp-4); flex-wrap:wrap; }
 .grow { flex:1; min-width:120px; }
@@ -341,11 +382,36 @@ a.link { color:var(--primary-7); text-decoration:none; font-weight:600; }
         <button type="button" class="btn btn-text" onclick="fillRoute('DEL','BOM')">DEL–BOM</button>
         <button type="button" class="btn btn-text" onclick="fillRoute('BLR','HYD')">BLR–HYD</button>
         <button type="button" class="btn btn-text" onclick="fillRoute('DEL','BLR')">DEL–BLR</button>
+        <button type="button" class="btn btn-text" onclick="fillRoute('BLR','DEL')">BLR–DEL</button>
         <button type="button" class="btn btn-text" onclick="fillRoute('BOM','GOA')">BOM–GOA</button>
-        <span style="margin-left:auto">
-          <button type="button" class="btn btn-outline" id="btn-price" onclick="checkLivePrice()">Check live price</button>
+        <span style="margin-left:auto; display:flex; align-items:center; gap:var(--sp-2);">
+          <button type="button" class="btn btn-outline" id="btn-price" onclick="checkLivePrice()">Live price</button>
+          <button type="button" class="btn btn-primary" id="btn-calendar" onclick="showPriceCalendar()">Price calendar</button>
           <span class="live-price" id="live-price" aria-live="polite"></span>
         </span>
+      </div>
+
+      <!-- Price Calendar -->
+      <div id="cal-section" class="cal-wrap hidden">
+        <div class="cal-header">
+          <span class="cal-route-label" id="cal-route-label"></span>
+          <div class="cal-legend">
+            <span><span class="cal-legend-dot" style="background:#10b981"></span> Cheapest</span>
+            <span><span class="cal-legend-dot" style="background:#6ee7b7"></span> Low</span>
+            <span><span class="cal-legend-dot" style="background:#fcd34d"></span> Medium</span>
+            <span><span class="cal-legend-dot" style="background:#fca5a5"></span> High</span>
+          </div>
+        </div>
+        <div class="cal-grid" id="cal-day-headers">
+          <div class="cal-day-header">Sun</div>
+          <div class="cal-day-header">Mon</div>
+          <div class="cal-day-header">Tue</div>
+          <div class="cal-day-header">Wed</div>
+          <div class="cal-day-header">Thu</div>
+          <div class="cal-day-header">Fri</div>
+          <div class="cal-day-header">Sat</div>
+        </div>
+        <div class="cal-grid" id="cal-grid" aria-live="polite"></div>
       </div>
     </section>
 
@@ -626,6 +692,65 @@ async function checkLivePrice() {
     out.textContent = "";
     toast(err.code === 404 ? `No price feed for ${o}-${d}.` : err.message, "error");
   }
+}
+
+async function showPriceCalendar() {
+  const o = document.getElementById("origin").value.trim().toUpperCase();
+  const d = document.getElementById("destination").value.trim().toUpperCase();
+  if (!o || !d) { toast("Enter a route first (e.g. DEL → BOM).", "info"); return; }
+
+  const section = document.getElementById("cal-section");
+  const grid = document.getElementById("cal-grid");
+  section.classList.remove("hidden");
+  document.getElementById("cal-route-label").textContent = `${o} → ${d} — next 30 days`;
+  grid.innerHTML = `<div class="cal-loading" style="grid-column:1/-1">Loading prices…</div>`;
+
+  try {
+    const data = await api(`/flights/price/calendar/?route=${o}-${d}&days=30`, { auth: false });
+    renderCalendar(data.prices);
+  } catch (err) {
+    grid.innerHTML = `<div class="cal-loading" style="grid-column:1/-1; color:var(--error-6)">
+      ${err.code === 404 ? `No price feed for ${o}-${d}.` : err.message}</div>`;
+  }
+}
+
+function renderCalendar(prices) {
+  if (!prices || !prices.length) return;
+  const grid = document.getElementById("cal-grid");
+
+  const minPrice = Math.min(...prices.map(p => p.price));
+  const maxPrice = Math.max(...prices.map(p => p.price));
+  const range = maxPrice - minPrice || 1;
+
+  // Offset: align first date to correct weekday column (0=Sun … 6=Sat)
+  const firstDate = new Date(prices[0].date + "T00:00:00");
+  const offset = firstDate.getDay(); // 0=Sun
+
+  let html = "";
+  // Empty cells before the first date
+  for (let i = 0; i < offset; i++) {
+    html += `<div></div>`;
+  }
+
+  for (const p of prices) {
+    const ratio = (p.price - minPrice) / range; // 0=cheapest, 1=priciest
+    let cls = ratio < 0.25 ? "cheap" : ratio < 0.6 ? "medium" : "pricey";
+    if (p.cheapest) cls = "cheapest";
+    if (p.priciest) cls = "priciest";
+
+    const dateObj = new Date(p.date + "T00:00:00");
+    const dateNum = dateObj.getDate();
+    const month = dateObj.toLocaleDateString("en-IN", { month: "short" });
+
+    html += `
+      <div class="cal-cell ${cls}" title="${p.date} — ₹${p.price.toLocaleString("en-IN")}">
+        ${p.cheapest ? `<span class="cal-badge">Best</span>` : ""}
+        <div class="cal-date">${dateNum}</div>
+        <div class="cal-month">${month}</div>
+        <div class="cal-price">₹${(p.price / 1000).toFixed(1)}k</div>
+      </div>`;
+  }
+  grid.innerHTML = html;
 }
 
 /* ---------- Notifications ---------- */
