@@ -1,0 +1,25 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(pip3 show *)",
+      "Bash(.venv/bin/python manage.py test --settings=pulsenotify.settings.test -v 2)",
+      "Bash(export DJANGO_SETTINGS_MODULE=pulsenotify.settings.local_sqlite)",
+      "Bash(.venv/bin/python manage.py check)",
+      "Bash(.venv/bin/python manage.py makemigrations --check --dry-run)",
+      "Bash(rm -f db.sqlite3 db.sqlite3-journal)",
+      "Bash(.venv/bin/python manage.py migrate)",
+      "Bash(.venv/bin/python manage.py runserver 127.0.0.1:8000 --noreload)",
+      "Bash(echo \"started pid $!\")",
+      "Read(//tmp/**)",
+      "Bash(.venv/bin/python manage.py runserver 127.0.0.1:8077 --noreload)",
+      "Bash(echo \"pid $!\")",
+      "Bash(curl -s -o /dev/null -w '%{http_code}\\\\n' http://127.0.0.1:8077/)",
+      "Bash(curl -s http://127.0.0.1:8077/api/flights/price/?route=DEL-BOM)",
+      "Bash(curl -s http://127.0.0.1:8077/api/flights/price/?route=XXX-YYY)",
+      "Bash(curl -s -X POST http://127.0.0.1:8077/api/auth/register/ -H 'Content-Type: application/json' -d '{\"username\":\"alice\",\"password\":\"secret123\",\"email\":\"a@b.com\"}')",
+      "Bash(curl -s http://127.0.0.1:8077/api/alerts/)",
+      "Bash(curl -s -X POST http://127.0.0.1:8077/api/auth/login/ -H 'Content-Type: application/json' -d '{\"username\":\"boss\",\"password\":\"bosspass\"}')",
+      "Bash(.venv/bin/python -c ' *)"
+    ]
+  }
+}
