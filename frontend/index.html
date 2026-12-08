@@ -273,6 +273,7 @@ tr:last-child td { border-bottom:none; }
 @media (max-width:640px){ .form-grid { grid-template-columns:1fr 1fr; } }
 .price-check { display:flex; align-items:center; gap:var(--sp-3); font-size:var(--fs-14); color:var(--grey-7); flex-wrap:wrap; }
 .live-price { font-weight:700; color:var(--grey-10); font-variant-numeric:tabular-nums; }
+.live-price .muted { font-weight:400; font-size:var(--fs-12); color:var(--grey-7); margin-left:var(--sp-1); }
 a.link { color:var(--primary-7); text-decoration:none; font-weight:600; }
 </style>
 </head>
@@ -687,10 +688,23 @@ async function checkLivePrice() {
   out.textContent = "…";
   try {
     const data = await api(`/flights/price/?route=${o}-${d}`, { auth: false });
-    out.textContent = `₹${Number(data.price).toLocaleString("en-IN")}`;
+    const price = `₹${Number(data.price).toLocaleString("en-IN")}`;
+    if (data.source === "google_flights") {
+      const day = new Date(data.date + "T00:00:00").toLocaleDateString("en-IN", { day: "numeric", month: "short" });
+      const mins = Math.max(0, Math.round((Date.now() - new Date(data.fetched_at)) / 60000));
+      const age = mins < 1 ? "just now" : mins < 60 ? `${mins} min ago` : `${Math.round(mins / 60)} h ago`;
+      out.textContent = price;
+      out.title = `Cheapest one-way fare on Google Flights for ${day}, checked ${age}`;
+      out.insertAdjacentHTML("beforeend", ` <small class="muted">Google Flights · ${day} · ${age}</small>`);
+    } else {
+      out.textContent = price;
+      out.title = "Simulated price (no live price source configured)";
+      out.insertAdjacentHTML("beforeend", ` <small class="muted">simulated</small>`);
+    }
   } catch (err) {
     out.textContent = "";
-    toast(err.code === 404 ? `No price feed for ${o}-${d}.` : err.message, "error");
+    out.title = "";
+    toast(err.code === 404 ? (err.message || `No price feed for ${o}-${d}.`) : err.message, "error");
   }
 }
 
@@ -702,7 +716,7 @@ async function showPriceCalendar() {
   const section = document.getElementById("cal-section");
   const grid = document.getElementById("cal-grid");
   section.classList.remove("hidden");
-  document.getElementById("cal-route-label").textContent = `${o} → ${d} — next 30 days`;
+  document.getElementById("cal-route-label").textContent = `${o} → ${d} — next 30 days (simulated prices)`;
   grid.innerHTML = `<div class="cal-loading" style="grid-column:1/-1">Loading prices…</div>`;
 
   try {

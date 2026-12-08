@@ -6,3 +6,5 @@ redis==5.0.8
 requests==2.32.3
 psycopg2-binary>=2.9.10
 python-dotenv==1.0.1
+packaging>=24.0
+kombu==5.4.2

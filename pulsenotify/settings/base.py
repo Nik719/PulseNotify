@@ -107,7 +107,32 @@ CELERY_BEAT_SCHEDULE = {
 
 # Base URL the Celery task uses to call our own mock price feed.
 PRICE_FEED_BASE_URL = os.environ.get("PRICE_FEED_BASE_URL", "http://localhost:8000")
-PRICE_FEED_TIMEOUT_SECONDS = 5
+# Live price lookups can take several seconds on a cache miss, so give the
+# Celery task enough time to wait for its own price feed.
+PRICE_FEED_TIMEOUT_SECONDS = 30
+
+# ---------------------------------------------------------------------------
+# Price source — "serpapi" for live Google Flights prices, "mock" for the
+# simulated feed. Defaults to serpapi as soon as SERPAPI_API_KEY is set.
+# ---------------------------------------------------------------------------
+SERPAPI_API_KEY = os.environ.get("SERPAPI_API_KEY", "").strip()
+PRICE_PROVIDER = os.environ.get("PRICE_PROVIDER", "").strip().lower() or (
+    "serpapi" if SERPAPI_API_KEY else "mock"
+)
+SERPAPI_TIMEOUT_SECONDS = 25
+# Free SerpApi plan = 250 searches/month. 6h cache = ~120 searches/month per route.
+LIVE_PRICE_CACHE_SECONDS = int(os.environ.get("LIVE_PRICE_CACHE_SECONDS", 6 * 60 * 60))
+LIVE_PRICE_ERROR_CACHE_SECONDS = 10 * 60
+# Alerts have no travel date, so live prices are for a flight this many days out.
+LIVE_PRICE_DAYS_AHEAD = int(os.environ.get("LIVE_PRICE_DAYS_AHEAD", 1))
+
+# Shared cache (Redis) so the web server and Celery worker see the same live prices.
+CACHES = {
+    "default": {
+        "BACKEND": "django.core.cache.backends.redis.RedisCache",
+        "LOCATION": os.environ.get("CACHE_URL", "redis://localhost:6379/1"),
+    }
+}
 
 # ---------------------------------------------------------------------------
 # Logging — structured, consistent, and useful in every environment.

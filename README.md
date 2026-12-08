@@ -63,13 +63,14 @@ PulseNotify/
 │   ├── tasks.py                 # check_prices, send_notification
 │   ├── services/
 │   │   ├── pricing.py           # MOCK_PRICES + price generation (swap-able)
+│   │   ├── live_pricing.py      # live Google Flights prices via SerpApi (cached)
 │   │   └── notifications.py     # atomic, idempotent notification writes
 │   ├── views/
 │   │   ├── auth.py              # register, login
 │   │   ├── alerts.py            # list/create, deactivate, my notifications
 │   │   ├── flights.py           # mock price feed
 │   │   └── reports.py           # admin summary (DB-side aggregation)
-│   └── tests/                   # 66 tests — see Testing section
+│   └── tests/                   # 84 tests — see Testing section
 ├── frontend/index.html          # single-file UI with a token-based design system
 └── postman/PulseNotify.postman_collection.json   # all 13 scenarios
 ```
@@ -164,15 +165,45 @@ UserProfile.objects.filter(user__username='alice').update(role='admin')"
 
 ---
 
+## Live flight prices (Google Flights)
+
+By default prices are simulated. To use **real prices from Google Flights**, get a free API key at [serpapi.com](https://serpapi.com/) and put it in `.env`:
+
+```bash
+SERPAPI_API_KEY=your-key-here
+```
+
+Restart the server and Celery. `GET /api/flights/price/?route=DEL-BOM` now returns the cheapest one-way economy fare (in INR) and works for **any** pair of 3-letter airport codes, not just the demo routes. The response says where the price came from:
+
+```json
+{ "route": "DEL-BOM", "price": 4321, "date": "2026-12-09", "source": "google_flights", "fetched_at": "2026-12-08T12:30:00+00:00" }
+```
+
+Price alerts use the same live prices, because the Celery task calls this endpoint.
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `SERPAPI_API_KEY` | empty | Empty means simulated prices are used. |
+| `PRICE_PROVIDER` | auto | `serpapi` if a key is set, otherwise `mock`. Set it explicitly to force one or the other. |
+| `LIVE_PRICE_CACHE_SECONDS` | `21600` (6 h) | How long a live price is reused before it is fetched again. |
+| `LIVE_PRICE_DAYS_AHEAD` | `1` | Alerts have no travel date, so live prices are for a flight this many days from today. Pass `&date=YYYY-MM-DD` to price a specific day. |
+
+**Quota:** SerpApi's free plan allows 250 searches a month and 50 an hour. Prices are cached in Redis, shared by the web server and the Celery worker, so the every-minute alert check doesn't call SerpApi each time. With the default 6-hour cache, each route uses about 120 searches a month, so the free plan covers about 2 routes. Failed lookups are cached for 10 minutes. The **price calendar is always simulated**: 30 live searches per view would use up the quota almost immediately.
+
+Errors: an invalid route returns `404`. If the live price can't be fetched (no flights, API error, network error), the endpoint returns `503` with the standard error envelope.
+
+---
+
 ## Testing
 
-66 tests cover the three required tests **plus** authentication, authorization, notification logging, admin reporting, task failure modes, and validation edge cases:
+84 tests cover the three required tests **plus** authentication, authorization, notification logging, admin reporting, task failure modes, and validation edge cases:
 
 - **Required (brief §8)**: threshold comparison logic, NotificationLog creation, alert scoping.
 - **Auth**: register 201 + token + default role, duplicate (incl. case-insensitive) 400, role injection ignored, missing/short fields 400, password hashing, login 200/401, token grants access.
 - **Authorization**: 401 without JWT on all protected endpoints, list scoping, cross-user deactivate → 404 (no information leak), admin summary 403 for regular users.
 - **Alerts**: soft delete keeps the row, `user_id`/`status` in body ignored, code normalisation, invalid payload matrix (negative/zero/non-numeric threshold, bad codes, origin == destination).
 - **Price feed**: price within range, case-insensitivity, unknown/missing route 404, no auth required.
+- **Live prices**: SerpApi request shape, lowest-price parsing and fallback, caching (including errors), API/network/no-flight errors → 503 without leaking the key, route/date validation, missing key.
 - **Celery tasks**: fires below/at threshold, skips above, skips inactive/triggered alerts (no HTTP calls when nothing is active), survives non-200s, network errors, malformed JSON and bad price types, per-route error isolation, request timeout set, idempotent notifications (no duplicates), missing alert handled gracefully.
 - **Admin reporting**: exact aggregate counts, top-route ordering, empty platform zeroes.
 - **Signals/models**: profile auto-creation, no duplicate profiles, defaults, `route` property.

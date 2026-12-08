@@ -20,3 +20,9 @@ PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]
 # Run Celery tasks synchronously inside tests — no broker needed.
 CELERY_TASK_ALWAYS_EAGER = True
 CELERY_TASK_EAGER_PROPAGATES = True
+
+# Never call the real price API from tests, whatever .env says.
+PRICE_PROVIDER = "mock"
+SERPAPI_API_KEY = ""
+
+CACHES = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}}
